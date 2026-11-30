@@ -43,7 +43,9 @@ async function localRequest(route, payload, { signal, needsKey = true } = {}) {
     const body = await response.json();
     if (!response.ok) {
       if (response.status === 403) token = '';
-      throw new Error(body.error || 'The request could not be completed.');
+      const error = new Error(body.error || 'The request could not be completed.');
+      if (body.code === 'NO_USABLE_QUESTIONS') error.code = body.code;
+      throw error;
     }
     return body;
   } catch (err) {

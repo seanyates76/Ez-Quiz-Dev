@@ -267,8 +267,12 @@ function stripSignalOption(opts = {}){
   return safe;
 }
 
+function usesStandaloneGeneration(){
+  return typeof window !== 'undefined' && !!window.__EZQ__?.standalone;
+}
+
 export function shouldUseAsyncGeneration(count, opts = {}){
-  if(typeof window !== 'undefined' && window.__EZQ__?.standalone) return false;
+  if(usesStandaloneGeneration()) return false;
   const requested = toPositiveCount(count);
   const sourceText = String(opts && opts.sourceText || '').trim();
   if(!sourceText) return false;
@@ -1010,13 +1014,12 @@ async function generateSectionLargeSourceWithAI(topic, requested, opts, sectionP
         avoidStems: avoidStems.slice(-60),
       });
     }catch(err){
-      const retry = isZeroQuestionUnderCountError(err, ask)
+      const emptyStandaloneBatch = usesStandaloneGeneration() && err?.code === 'NO_USABLE_QUESTIONS';
+      const retry = (emptyStandaloneBatch || isZeroQuestionUnderCountError(err, ask))
         ? buildSectionZeroLineRetry(planned, sectionPlan)
         : null;
-      if(retry){
-        pending.unshift(retry);
-        continue;
-      }
+      if(retry) pending.unshift(retry);
+      if(retry || emptyStandaloneBatch) continue;
       const partial = partialGenerationResult(collected, title, requested, requestNo);
       if(partial) return partial;
       throw batchFailureError(err, requestNo, collected.length, requested);
@@ -1076,6 +1079,7 @@ async function generateChunkedLargeSourceWithAI(topic, requested, opts = {}){
     try{
       out = await postGenerate(topic, ask, { ...opts, sourceText, avoidStems: avoidStems.slice(-60) });
     }catch(err){
+      if(usesStandaloneGeneration() && err?.code === 'NO_USABLE_QUESTIONS') continue;
       const partial = partialGenerationResult(collected, title, requested, requestNo);
       if(partial) return partial;
       throw batchFailureError(err, requestNo, collected.length, requested);
@@ -1120,13 +1124,14 @@ async function generateTopicOnlyWithAI(topic, count, opts = {}){
   while(collected.length < requested && requestNo < maxRequests){
     const remaining = requested - collected.length;
     const planned = requestPlan[requestNo];
-    const ask = planned ? planned.count : Math.min(TOPIC_ONLY_BATCH_SIZE, remaining);
+    const ask = Math.min(planned ? planned.count : TOPIC_ONLY_BATCH_SIZE, remaining);
     requestNo += 1;
 
     let out;
     try{
       out = await postGenerate(topic, ask, { ...opts, avoidStems: avoidStems.slice(-60) });
     }catch(err){
+      if(usesStandaloneGeneration() && err?.code === 'NO_USABLE_QUESTIONS') continue;
       const partial = partialGenerationResult(collected, title, requested, requestNo);
       if(partial) return partial;
       throw batchFailureError(err, requestNo, collected.length, requested);
@@ -1155,7 +1160,8 @@ export async function generateWithAI(topic, count, opts = {}){
   if(shouldUseLargeSourceBatching(requested, opts)){
     return generateLargeSourceWithAI(topic, requested, opts);
   }
-  if(shouldUseTopicOnlyBatching(requested, opts)){
+  // Local requests also need bounded shortfall recovery for a single batch.
+  if(usesStandaloneGeneration() || shouldUseTopicOnlyBatching(requested, opts)){
     return generateTopicOnlyWithAI(topic, requested, opts);
   }
   return postGenerate(topic, count, opts);
