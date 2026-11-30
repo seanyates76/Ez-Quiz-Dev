@@ -1,12 +1,13 @@
 'use strict';
 
+const { resolveGeminiModel, geminiGenerationConfig } = require('./lib/geminiConfig.js');
+
 const BYTES_PER_MIB = 1024 * 1024;
 const MAX_MEDIA_BYTES = 4 * BYTES_PER_MIB;
 const MAX_BODY_BYTES = 6 * BYTES_PER_MIB;
 const MAX_EXTRACTED_TEXT_CHARS = 60000;
 const DEFAULT_LIMIT = 20;
 const DEFAULT_WINDOW_MS = 15 * 60 * 1000;
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite-preview-09-2025';
 const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 
 const KIND_TO_MIME = {
@@ -415,7 +416,7 @@ async function extractDeterministicText(file) {
 async function extractWithGemini(file, env) {
   if (!env.GEMINI_API_KEY) throw makeMediaError('Media import provider is not configured', 'MEDIA_PROVIDER_NOT_CONFIGURED', 503);
   const { GoogleGenerativeAI } = await import('@google/generative-ai');
-  const model = env.MEDIA_GEMINI_MODEL || env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const model = resolveGeminiModel(env.MEDIA_GEMINI_MODEL, env);
   const genAI = new GoogleGenerativeAI(env.GEMINI_API_KEY);
   const m = genAI.getGenerativeModel({ model });
   const prompt = [
@@ -433,7 +434,7 @@ async function extractWithGemini(file, env) {
         { inlineData: { mimeType: file.type, data: file.data } },
       ],
     }],
-    generationConfig: { temperature: 0.1, topK: 16, topP: 0.8, maxOutputTokens: 4096 },
+    generationConfig: geminiGenerationConfig(model, { temperature: 0.1, topK: 16, topP: 0.8, maxOutputTokens: 4096 }),
   });
   return { text: assertText(result?.response?.text?.() || ''), provider: 'gemini', model };
 }
