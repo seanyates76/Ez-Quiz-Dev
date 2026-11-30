@@ -1,5 +1,6 @@
 'use strict';
 
+const { DEFAULT_GEMINI_MODEL, resolveGeminiModel, geminiGenerationConfig } = require('./geminiConfig.js');
 const { normalizeLegacyLines } = require('./normalizer.js');
 const { cleanSourceText: cleanSourceMaterial } = require('./sourceMaterial.js');
 const { isSemanticDuplicateStem } = require('./semanticDuplicates.js');
@@ -348,7 +349,7 @@ function outputTokenBudget(count, kind = 'legacy'){
   return Math.max(2500, Math.min(12000, 900 + (n * perQuestion)));
 }
 
-async function geminiCall({ apiKey, model = 'gemini-2.5-flash-lite-preview-09-2025', prompt, maxOutputTokens = 1024, timeoutMs = DEFAULT_PROVIDER_TIMEOUT_MS }){
+async function geminiCall({ apiKey, model = DEFAULT_GEMINI_MODEL, prompt, maxOutputTokens = 1024, timeoutMs = DEFAULT_PROVIDER_TIMEOUT_MS }){
   if(!apiKey) throw new Error('Missing GEMINI_API_KEY');
   const { GoogleGenerativeAI } = require('@google/generative-ai');
   const genAI = new GoogleGenerativeAI(apiKey);
@@ -356,7 +357,7 @@ async function geminiCall({ apiKey, model = 'gemini-2.5-flash-lite-preview-09-20
   const controller = new AbortController();
   const request = {
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.6, topK: 32, topP: 0.9, maxOutputTokens },
+    generationConfig: geminiGenerationConfig(model, { temperature: 0.6, topK: 32, topP: 0.9, maxOutputTokens }),
   };
   try {
     const result = await withTimeout(
@@ -483,7 +484,7 @@ async function callProvider({ provider, model, topic, count, types, difficulty, 
 
   try {
     if (selected === 'gemini') {
-      const resolvedModel = model || env.GEMINI_MODEL || 'gemini-2.5-flash-lite-preview-09-2025';
+      const resolvedModel = resolveGeminiModel(model, env);
       const text = await geminiCall({ apiKey: env.GEMINI_API_KEY, model: resolvedModel, prompt: resolvedPrompt, maxOutputTokens: outputTokenBudget(normalizedCount, kind), timeoutMs: resolvedTimeoutMs });
       return { provider: 'gemini', model: resolvedModel, text };
     }

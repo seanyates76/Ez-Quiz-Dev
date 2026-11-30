@@ -321,7 +321,7 @@ async function handleGenerateQuiz(event, options = {}) {
       if (canFallbackToGemini && !isTimeout) {
         try {
           const fallback = await withTimeout(
-            callProvider({ provider: 'gemini', model: process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite-preview-09-2025', topic, count, types, difficulty, env: process.env, prompt: structuredPrompt, kind: 'structured', sourceText, timeoutMs: providerCallTimeoutMs }),
+            callProvider({ provider: 'gemini', topic, count, types, difficulty, env: process.env, prompt: structuredPrompt, kind: 'structured', sourceText, timeoutMs: providerCallTimeoutMs }),
             TIMEOUT_MS
           );
           const fallbackLen = typeof fallback.text === 'string' ? fallback.text.length : 0;
@@ -385,7 +385,7 @@ async function handleGenerateQuiz(event, options = {}) {
 
     if (canFallbackToGemini && !isTimeout) {
       try {
-        const result = await runGeneratorExact({ provider: 'gemini', model: process.env.GEMINI_MODEL || 'gemini-2.5-flash-lite-preview-09-2025', topic, count, types, difficulty, sourceText, avoidStems, laneContract, env: process.env });
+        const result = await runGeneratorExact({ provider: 'gemini', topic, count, types, difficulty, sourceText, avoidStems, laneContract, env: process.env });
         return {
           statusCode: 200,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },

@@ -1,6 +1,6 @@
 'use strict';
 
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite-preview-09-2025';
+const { resolveGeminiModel, geminiGenerationConfig } = require('./geminiConfig.js');
 const DEFAULT_OPENAI_MODEL = 'gpt-4o-mini';
 
 function makeExplainError(message, code, status, details) {
@@ -135,7 +135,7 @@ async function defaultGeminiCall({ apiKey, model, prompt }) {
   const m = genAI.getGenerativeModel({ model });
   const result = await m.generateContent({
     contents: [{ role: 'user', parts: [{ text: prompt }] }],
-    generationConfig: { temperature: 0.2, topK: 32, topP: 0.9, maxOutputTokens: 1536 },
+    generationConfig: geminiGenerationConfig(model, { temperature: 0.2, topK: 32, topP: 0.9, maxOutputTokens: 1536 }),
   });
   return (result?.response?.text?.() || '').trim();
 }
@@ -203,7 +203,7 @@ async function explainQuestions({ provider, model, questions = [], originalIndic
     const prompt = buildExplanationPrompt(questions);
     let text = '';
     if (selected === 'gemini') {
-      text = await (callGemini || defaultGeminiCall)({ apiKey: env.GEMINI_API_KEY, model: model || env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL, prompt });
+      text = await (callGemini || defaultGeminiCall)({ apiKey: env.GEMINI_API_KEY, model: resolveGeminiModel(model, env), prompt });
     } else if (selected === 'openai') {
       text = await (callOpenai || defaultOpenaiCall)({ apiKey: env.OPENAI_API_KEY, model: model || env.OPENAI_MODEL || DEFAULT_OPENAI_MODEL, prompt });
     } else {
