@@ -26,7 +26,7 @@ function sanitizeString(value){
   return String(value).trim();
 }
 
-function normalizeLegacyLines(text, count){
+function normalizeLegacyLines(text, count, acceptLine = () => true){
   if(!text) return { title: '', lines: '' };
   const raw = String(text)
     .split('\n')
@@ -38,7 +38,7 @@ function normalizeLegacyLines(text, count){
     title = raw.shift().replace(/^title\s*:/i,'').trim();
   }
   const limit = Math.max(1, Math.min(50, count == null ? raw.length : parseInt(count, 10) || raw.length));
-  const lines = raw.filter((l)=> /^(MC|TF|YN|MT)\|/i.test(l)).slice(0, limit);
+  const lines = raw.filter((l)=> /^(MC|TF|YN|MT)\|/i.test(l) && acceptLine(l)).slice(0, limit);
   return { title, lines: lines.join('\n') };
 }
 

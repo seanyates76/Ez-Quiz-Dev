@@ -120,10 +120,15 @@ async function handleApi(route, payload, context) {
     const promptSource = promptLimitEnabled ? sourceText.slice(0, promptLimitChars) : sourceText;
     const prompt = buildPrompt(topic, count, types, String(input.difficulty || 'medium'), input.avoidStems, promptSource, input.learningProfile, generationMode);
     const text = await complete(connection, prompt, { ...context, generationMode });
-    const normalized = normalizeLegacyLines(text, count);
-    const lines = normalized.lines.split('\n').filter(line => { const q = parseLegacyQuestion(line); return q?.prompt && types.includes(q.type); });
-    if (!lines.length) throw failure('The AI response did not contain valid quiz questions. Try again or use the editor.', 502);
-    return { title: normalized.title, lines: lines.slice(0, count).join('\n') };
+    const { title, lines } = normalizeLegacyLines(text, count, (line) => {
+      const question = parseLegacyQuestion(line);
+      return !!question?.prompt && types.includes(question.type);
+    });
+    if (!lines) throw Object.assign(
+      failure('The AI response did not contain valid quiz questions. Try again or use the editor.', 502),
+      { code: 'NO_USABLE_QUESTIONS' }
+    );
+    return { title, lines };
   }
   if (route === '/api/explain') {
     const index = Number(input.index);
@@ -180,7 +185,10 @@ function createLocalServer({ fetchImpl = fetch } = {}) {
     } catch (err) {
       if (res.headersSent || res.destroyed) return;
       const status = err.status || (err.code === 'ENOENT' || err.code === 'EISDIR' ? 404 : 400);
-      json(status, { error: err.status ? err.message : status === 404 ? 'Not found.' : 'Could not read this request or file.' });
+      json(status, {
+        error: err.status ? err.message : status === 404 ? 'Not found.' : 'Could not read this request or file.',
+        ...(err.code === 'NO_USABLE_QUESTIONS' ? { code: err.code } : {}),
+      });
     }
   });
   server.requestTimeout = 120000;
